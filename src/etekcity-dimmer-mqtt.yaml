@@ -23,11 +23,22 @@ mqtt:
             }
 
             // to prevent loops, don't send any updates from these changes for 5 seconds.
-            id(skip_updates_start) = millis();
+            // Avoid 0 since 0 means "no active suppression window".
+            const uint32_t now = millis();
+            id(skip_updates_start) = (now == 0) ? 1 : now;
 
             if (x["command"] == "off") {
               id(main_light).turn_off().perform();
               return;
+            }
+            if (x["command"] == "state") {
+              if (x["bright"].isNull()) {
+                return;
+              }
+              if ((float)x["bright"] <= 0.0f) {
+                id(main_light).turn_off().perform();
+                return;
+              }
             } 
 
             // must be an on or a brightness command
@@ -42,7 +53,7 @@ script:
   - id: mqtt_send_on
     then:
       - lambda: |-
-          if (millis() > id(skip_updates_start) && millis() < id(skip_updates_start) + 5000) return;
+          if (id(skip_updates_start) != 0 && (uint32_t)(millis() - id(skip_updates_start)) < 5000) return;
           id(mqtt_client).publish_json("avhome/light_groups/${group_with}/update", [=](JsonObject root) {
             root["command"] = "on";
             root["source"] = "${device_name}";
@@ -52,7 +63,7 @@ script:
   - id: mqtt_send_on_remote
     then:
       - lambda: |-
-          if (millis() > id(skip_updates_start) && millis() < id(skip_updates_start) + 5000) return;
+          if (id(skip_updates_start) != 0 && (uint32_t)(millis() - id(skip_updates_start)) < 5000) return;
           id(mqtt_client).publish_json("avhome/light_groups/${group_with}/update", [=](JsonObject root) {
             root["command"] = "on";
             root["source"] = "${device_name}";
@@ -62,7 +73,7 @@ script:
   - id: mqtt_send_off
     then:
       - lambda: |-
-          if (millis() > id(skip_updates_start) && millis() < id(skip_updates_start) + 5000) return;
+          if (id(skip_updates_start) != 0 && (uint32_t)(millis() - id(skip_updates_start)) < 5000) return;
           id(mqtt_client).publish_json("avhome/light_groups/${group_with}/update", [=](JsonObject root) {
             root["command"] = "off";
             root["source"] = "${device_name}";
@@ -71,7 +82,7 @@ script:
   - id: mqtt_send_state
     then:
       - lambda: |-
-          if (millis() > id(skip_updates_start) && millis() < id(skip_updates_start) + 5000) return;
+          if (id(skip_updates_start) != 0 && (uint32_t)(millis() - id(skip_updates_start)) < 5000) return;
           id(mqtt_client).publish_json("avhome/light_groups/${group_with}/update", [=](JsonObject root) {
             root["command"] = "state";
             root["source"] = "${device_name}";
