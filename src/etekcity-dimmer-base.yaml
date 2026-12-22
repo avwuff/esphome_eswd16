@@ -11,8 +11,9 @@ esp8266:
   # These are needed so that the state is restored on power outage
   restore_from_flash: true
 
-# Enable logging
+# Enable logging (disable UART so GPIO1/GPIO3 buttons don't conflict with serial TX/RX)
 logger:
+  baud_rate: 0
 
 # Enable Home Assistant API
 api:
@@ -30,7 +31,7 @@ wifi:
   # Enable fallback hotspot (captive portal) in case wifi connection fails
   ap:
     ssid: ${device_name}
-    password: "8XoQMirinKAV"
+    password: !secret ap_password
 
 # scripts used by the mqtt sender
 # these are dummy scripts and will be replaced with real ones if you include -mqtt.yaml
@@ -166,8 +167,9 @@ globals:
     type: float
   - id: main_bright
     type: float # main lamp brightness
-  - id: skip_updates_start # don't send updates until this time has passed
-    type: int
+  - id: skip_updates_start # don't send updates until 5s after this timestamp
+    type: uint32_t
+    initial_value: '0'
 output:
   # The outputs for the RGB ring light on the front of the dimmer
   - platform: esp8266_pwm
@@ -489,7 +491,7 @@ binary_sensor:
     on_press:
       then:
         - if:
-            condition: # if the light is off, pressing the down button just turns it on the last dim
+            condition: # if the light is off, turn it on at the last dim
               - light.is_off: main_light
             then:
               - light.turn_on:
@@ -497,8 +499,6 @@ binary_sensor:
             else:
               - light.turn_off:
                   id: main_light
-              - script.execute:
-                  id: mqtt_send_off
 
   # These two GPIO sensors represent the real inputs, since the UP, DOWN, and POWER buttons are on just two GPIOs
   - platform: gpio
